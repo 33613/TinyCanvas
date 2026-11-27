@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TinyCanvas — 统一 Shape 继承体系与画布可视化系统</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!--
+     * 顶部导航与画布全局统计栏：
+     * 统一映射 Canvas::getName()、Canvas::getShapeCount()、各派生类型数量统计、
+     * 画布总面积（Σ Shape::getArea()）及当前 Viewport 范围 [-L, L]。
+     -->
+    <header class="top-bar">
+        <div class="brand">
+            <span class="brand-badge">Shape 多态架构</span>
+            <div>
+                <h1>TinyCanvas 图形继承体系与画布管理系统</h1>
+                <p class="subtitle">统一基类 Shape · 派生类 Circle / Rectangle / Triangle / PointShape · 跨 Lab 通用前端</p>
+            </div>
+        </div>
+        <div class="metrics-bar">
+            <div class="metric-card">
+                <span class="metric-label">画布名称 (getName)</span>
+                <strong id="metric-canvas-name" class="metric-value">TinyCanvas-Lab04</strong>
+            </div>
+            <div class="metric-card highlight">
+                <span class="metric-label">图形总数 (getShapeCount)</span>
+                <strong id="metric-shape-count" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">矩形 / 圆 / 三角形 / 点</span>
+                <strong id="metric-type-breakdown" class="metric-value">0 / 0 / 0 / 0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">总面积 (Σ getArea)</span>
+                <strong id="metric-total-area" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">总周长 (Σ getPerimeter)</span>
+                <strong id="metric-total-perimeter" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">视口范围 (Viewport)</span>
+                <strong id="metric-viewport" class="metric-value">[-10, 10]²</strong>
+            </div>
+        </div>
+    </header>
+
+    <!-- 全局状态反馈横幅 -->
+    <section id="status-banner" class="status-banner info" role="status" aria-live="polite">
+        <span id="status-badge" class="status-tag">就绪</span>
+        <span id="status-message">正在连接本地 C++ 服务并同步画布状态...</span>
+    </section>
+
+    <!-- 主体三栏工作区 -->
+    <main class="workspace">
+        <!-- 左栏：统一 Shape 接口控制面板 -->
+        <aside class="panel panel-left">
+            <!-- 1. 画布管理 -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>1. 画布管理 (Canvas)</h2>
+                    <span class="code-tag">Canvas(name)</span>
+                </div>
+                <form id="form-canvas" class="form-compact">
+                    <div class="form-row">
+                        <label for="input-canvas-name">画布名称</label>
+                        <input id="input-canvas-name" type="text" value="TinyCanvas-Lab04" placeholder="例如：C04" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary full-width">创建新画布（清空并重置）</button>
+                </form>
+            </section>
+
+            <!-- 2. 统一创建 / 更新图形（基于 SHAPE_SCHEMAS 动态驱动） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>2. 创建 / 修改图形 (Shape)</h2>
+                    <span class="code-tag">addShape / updateShape</span>
+                </div>
+
+                <!-- 图形类型切换器 -->
+                <div class="type-selector" id="shape-type-tabs" role="tablist">
+                    <button type="button" class="type-tab active" data-type="circle">圆形 Circle</button>
+                    <button type="button" class="type-tab" data-type="rectangle">矩形 Rect</button>
+                    <button type="button" class="type-tab" data-type="triangle">三角形 Tri</button>
+                    <button type="button" class="type-tab" data-type="point">点 Point</button>
+                </div>
+
+                <form id="form-shape" class="form-stack">
+                    <div class="form-row">
+                        <label for="shape-id">图形编号 (Shape::getId)</label>
+                        <input id="shape-id" type="text" placeholder="例如：C01 / R01 / T01 / P01" value="C01" required>
+                    </div>
+
+                    <!-- 由 app.js 根据所选图形类型的 Schema 动态渲染几何参数输入框 -->
+                    <div id="dynamic-shape-fields" class="form-stack"></div>
+
+                    <div class="btn-group-2">
+                        <button type="submit" id="btn-add-shape" class="btn btn-primary">
+                            加入画布 (addShape)
+                        </button>
+                        <button type="button" id="btn-update-shape" class="btn btn-secondary">
+                            替换参数 (updateShape)
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- 3. 基类公共位置修改（验证 T2：Shape::setPosition 多态平移） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>3. 基类位置更新 (Shape::setPosition)</h2>
+                    <span class="code-tag">T2 公共字段验证</span>
+                </div>
+                <form id="form-set-position" class="form-stack">
+                    <div class="form-row">
+                        <label for="pos-shape-id">目标图形编号 (id)</label>
+                        <input id="pos-shape-id" type="text" placeholder="例如：T01" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="pos-x">新基础横坐标 x</label>
+                            <input id="pos-x" type="number" step="any" value="2" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="pos-y">新基础纵坐标 y</label>
+                            <input id="pos-y" type="number" step="any" value="3" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-outline full-width">
+                        通过 Shape&amp; 调用 setPosition(Point(x, y))
+                    </button>
+                </form>
+            </section>
+
+            <!-- 4. 按编号查找与删除（findShape / removeShape） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>4. 按编号查询 / 删除</h2>
+                    <span class="code-tag">findShape / removeShape</span>
+                </div>
+                <form id="form-query-delete" class="form-stack">
+                    <div class="form-row">
+                        <label for="query-shape-id">目标图形编号 (id)</label>
+                        <input id="query-shape-id" type="text" placeholder="例如：C01 / R01 / T01" required>
+                    </div>
+                    <div class="btn-group-2">
+                        <button type="submit" class="btn btn-primary">查找图形 (findShape)</button>
+                        <button type="button" id="btn-delete-shape" class="btn btn-danger">删除图形 (removeShape)</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- 5. 课程验收测试快捷栏 -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>5. 固定验收测试快捷栏</h2>
+                    <span class="code-tag">T1 / T2 / T3</span>
+                </div>
+                <div class="preset-grid">
+                    <button type="button" id="btn-preset-t1" class="btn btn-outline">
+                        T1 &amp; T3：创建 C01(圆)、R01(矩形)、T01(三角形) 加入画布
+                    </button>
+                    <button type="button" id="btn-preset-t2" class="btn btn-outline">
+                        T2：通过 Shape 基类修改 C01→(5,6), R01→(1,2), T01→(2,3)
+                    </button>
+                    <button type="button" id="btn-preset-t3-dup" class="btn btn-outline">
+                        T3 校验：尝试重复编号添加 R01 与删除不存在的 MISSING
+                    </button>
+                    <button type="button" id="btn-preset-point" class="btn btn-outline">
+                        兼容回归：添加独立点 P01(-4, 3) (PointShape)
+                    </button>
+                </div>
+            </section>
+        </aside>
+
+        <!-- 中栏：二维笛卡尔坐标系与多图形渲染视口 -->
+        <section class="panel panel-center">
+            <div class="canvas-toolbar">
+                <div class="toolbar-left">
+                    <span class="toolbar-title">二维笛卡尔坐标系视口 (原点 (0,0)，x 向右，y 向上)</span>
+                    <span id="cursor-coords" class="coord-pill">鼠标坐标: (0.00, 0.00)</span>
+                </div>
+                <div class="toolbar-actions">
+                    <label class="checkbox-label" title="当图形超出 [-10, 10] 时自动根据包围盒扩容视口">
+                        <input type="checkbox" id="toggle-autofit" checked>
+                        自动包围盒扩容
+                    </label>
+                    <button type="button" id="btn-zoom-in" class="btn btn-sm">放大 +</button>
+                    <button type="button" id="btn-zoom-out" class="btn btn-sm">缩小 −</button>
+                    <button type="button" id="btn-zoom-reset" class="btn btn-sm">重置 L=10</button>
+                </div>
+            </div>
+
+            <div class="canvas-stage-wrapper">
+                <canvas id="cartesian-canvas"></canvas>
+            </div>
+
+            <div class="canvas-legend">
+                <span class="legend-item"><i class="dot dot-circle"></i> 圆形 Circle</span>
+                <span class="legend-item"><i class="dot dot-rect"></i> 矩形 Rectangle</span>
+                <span class="legend-item"><i class="dot dot-triangle"></i> 三角形 Triangle</span>
+                <span class="legend-item"><i class="dot dot-point"></i> 点 PointShape</span>
+                <span class="legend-item"><i class="dot dot-selected"></i> 当前选中 / 高亮</span>
+                <span class="legend-hint">点击画布上的任意图形可查看多态属性并自动填入表单</span>
+            </div>
+        </section>
+
+        <!-- 右栏：多态详情、按类型分类过滤列表、Canvas::show 流输出与操作日志 -->
+        <aside class="panel panel-right">
+            <!-- 当前选中图形的多态详情 -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>Shape 多态详情 (Inspector)</h2>
+                    <span class="code-tag">const Shape*</span>
+                </div>
+                <div id="shape-inspector" class="inspector-box empty">
+                    尚未选中或查询图形。可在左侧按编号查找，或在画布/列表中点击任意图形。
+                </div>
+            </section>
+
+            <!-- 按类型分类查看与图形列表（Canvas::getShapes(type) & Canvas::show） -->
+            <section class="card flex-grow-card">
+                <div class="card-header">
+                    <h2>分类显示图形 (`getShapes(type)`)</h2>
+                    <span id="list-summary-tag" class="code-tag">当前显示 0 项</span>
+                </div>
+
+                <!-- 分类筛选按钮组（对应 Lab04 2.(2) 只查看某一类型图形） -->
+                <div class="filter-bar" id="type-filter-bar">
+                    <button type="button" class="filter-chip active" data-filter="">全部</button>
+                    <button type="button" class="filter-chip" data-filter="circle">圆形 circle</button>
+                    <button type="button" class="filter-chip" data-filter="rectangle">矩形 rectangle</button>
+                    <button type="button" class="filter-chip" data-filter="triangle">三角形 triangle</button>
+                    <button type="button" class="filter-chip" data-filter="point">点 point</button>
+                </div>
+
+                <div id="shape-list" class="shape-list">
+                    <p class="empty-hint">画布为空</p>
+                </div>
+
+                <!-- Canvas::show(std::ostream&, type) 真实 C++ 输出流预览 -->
+                <div class="stream-preview">
+                    <div class="stream-header">
+                        <span>`Canvas::show(output, type)` 输出流结果</span>
+                    </div>
+                    <pre id="canvas-show-output" class="stream-box">画布 TinyCanvas-Lab04 数量=0
+画布为空</pre>
+                </div>
+            </section>
+
+            <!-- 交互操作与校验日志 -->
+            <section class="card log-card">
+                <div class="card-header">
+                    <h2>操作与异常校验日志</h2>
+                    <button type="button" id="btn-clear-log" class="btn btn-sm">清空日志</button>
+                </div>
+                <div id="operation-log" class="log-list"></div>
+            </section>
+        </aside>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

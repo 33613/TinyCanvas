@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TinyCanvas Lab03 — 画布与图形管理可视化系统</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!--
+     * 顶部导航与画布全局统计栏：
+     * 实时映射 Canvas::getName()、Canvas::getShapeCount()、点/矩形 vector 大小、
+     * 画布矩形总面积（设计文档 6：各图形面积之和）及当前 Viewport 范围 [-L, L]。
+     -->
+    <header class="top-bar">
+        <div class="brand">
+            <span class="brand-badge">Lab 03</span>
+            <div>
+                <h1>TinyCanvas 几何画布管理系统</h1>
+                <p class="subtitle">数据层 (src/) · 服务层 (app/server.cpp) · 视图层 (web/) 分离架构</p>
+            </div>
+        </div>
+        <div class="metrics-bar">
+            <div class="metric-card">
+                <span class="metric-label">画布名称 (getName)</span>
+                <strong id="metric-canvas-name" class="metric-value">TinyCanvas-Lab03</strong>
+            </div>
+            <div class="metric-card highlight">
+                <span class="metric-label">图形总数 (getShapeCount)</span>
+                <strong id="metric-shape-count" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">点数量 (points_.size)</span>
+                <strong id="metric-point-count" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">矩形数量 (rectangles_.size)</span>
+                <strong id="metric-rect-count" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">画布总面积 (Σ getArea)</span>
+                <strong id="metric-total-area" class="metric-value">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">视口范围 (Viewport)</span>
+                <strong id="metric-viewport" class="metric-value">[-10, 10]²</strong>
+            </div>
+        </div>
+    </header>
+
+    <!-- 全局状态反馈横幅 -->
+    <section id="status-banner" class="status-banner info" role="status" aria-live="polite">
+        <span id="status-badge" class="status-tag">就绪</span>
+        <span id="status-message">正在连接本地 C++ 服务并同步画布状态...</span>
+    </section>
+
+    <!-- 主体三栏工作区 -->
+    <main class="workspace">
+        <!-- 左栏：画布与图形操作控制面板 -->
+        <aside class="panel panel-left">
+            <!-- 1. 创建/重置画布（Lab03 1.(1)） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>1. 画布管理 (Canvas)</h2>
+                    <span class="code-tag">Canvas(name)</span>
+                </div>
+                <form id="form-canvas" class="form-compact">
+                    <div class="form-row">
+                        <label for="input-canvas-name">画布名称</label>
+                        <input id="input-canvas-name" type="text" placeholder="例如：Lab03-Canvas" value="TinyCanvas-Lab03" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary full-width">创建新画布（清空并重置）</button>
+                </form>
+            </section>
+
+            <!-- 2. 添加图形（Lab01 & Lab03 2.(1)-(2)） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>2. 向画布添加图形</h2>
+                    <span class="code-tag">addPoint / addRectangle</span>
+                </div>
+                <div class="segmented-control" role="tablist">
+                    <button type="button" id="tab-add-rect" class="seg-btn active" data-target="add-rect">添加矩形</button>
+                    <button type="button" id="tab-add-point" class="seg-btn" data-target="add-point">添加独立点</button>
+                </div>
+
+                <!-- 添加矩形表单 -->
+                <form id="form-add-rectangle" class="form-stack">
+                    <div class="form-row">
+                        <label for="add-rect-id">矩形编号 (id)</label>
+                        <input id="add-rect-id" type="text" placeholder="例如：R01" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="add-rect-x">左下角横坐标 x</label>
+                            <input id="add-rect-x" type="number" step="any" placeholder="0" value="0" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="add-rect-y">左下角纵坐标 y</label>
+                            <input id="add-rect-y" type="number" step="any" placeholder="0" value="0" required>
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="add-rect-w">宽度 width (&gt;0)</label>
+                            <input id="add-rect-w" type="number" step="any" placeholder="4" value="4" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="add-rect-h">高度 height (&gt;0)</label>
+                            <input id="add-rect-h" type="number" step="any" placeholder="3" value="3" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary full-width">加入画布 (addRectangle)</button>
+                </form>
+
+                <!-- 添加独立点表单 -->
+                <form id="form-add-point" class="form-stack hidden">
+                    <div class="form-row">
+                        <label for="add-point-id">点编号 (id)</label>
+                        <input id="add-point-id" type="text" placeholder="例如：P01" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="add-point-x">横坐标 x</label>
+                            <input id="add-point-x" type="number" step="any" placeholder="0" value="0" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="add-point-y">纵坐标 y</label>
+                            <input id="add-point-y" type="number" step="any" placeholder="0" value="0" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary full-width">加入画布 (addPoint)</button>
+                </form>
+            </section>
+
+            <!-- 3. 按编号查询与删除图形（Lab03 2 & 3） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>3. 按编号查询 / 删除</h2>
+                    <span class="code-tag">find* / removeShape</span>
+                </div>
+                <form id="form-query-delete" class="form-stack">
+                    <div class="form-row">
+                        <label for="query-shape-id">目标图形编号 (id)</label>
+                        <input id="query-shape-id" type="text" placeholder="例如：R01 或 R99" required>
+                    </div>
+                    <div class="btn-group-2">
+                        <button type="submit" id="btn-find-shape" class="btn btn-primary">查找完整信息</button>
+                        <button type="button" id="btn-delete-shape" class="btn btn-danger">删除指定图形</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- 4. 修改图形属性（Lab02 增量保留功能） -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>4. 修改图形属性 (Lab02)</h2>
+                    <span class="code-tag">updatePoint / updateRectangle</span>
+                </div>
+                <div class="segmented-control" role="tablist">
+                    <button type="button" id="tab-edit-rect" class="seg-btn active" data-target="edit-rect">修改矩形</button>
+                    <button type="button" id="tab-edit-point" class="seg-btn" data-target="edit-point">修改点</button>
+                </div>
+
+                <!-- 修改矩形表单 -->
+                <form id="form-edit-rectangle" class="form-stack">
+                    <div class="form-row">
+                        <label for="edit-rect-id">待修改矩形编号 (id)</label>
+                        <input id="edit-rect-id" type="text" placeholder="例如：R01" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="edit-rect-x">新横坐标 x</label>
+                            <input id="edit-rect-x" type="number" step="any" value="2" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="edit-rect-y">新纵坐标 y</label>
+                            <input id="edit-rect-y" type="number" step="any" value="1" required>
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="edit-rect-w">新宽度 (&gt;0)</label>
+                            <input id="edit-rect-w" type="number" step="any" value="6" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="edit-rect-h">新高度 (&gt;0)</label>
+                            <input id="edit-rect-h" type="number" step="any" value="5" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-secondary full-width">执行矩形修改 (updateRectangle)</button>
+                </form>
+
+                <!-- 修改点表单 -->
+                <form id="form-edit-point" class="form-stack hidden">
+                    <div class="form-row">
+                        <label for="edit-point-id">待修改点编号 (id)</label>
+                        <input id="edit-point-id" type="text" placeholder="例如：P01" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label for="edit-point-x">新横坐标 x</label>
+                            <input id="edit-point-x" type="number" step="any" value="-2" required>
+                        </div>
+                        <div class="form-row">
+                            <label for="edit-point-y">新纵坐标 y</label>
+                            <input id="edit-point-y" type="number" step="any" value="1" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-secondary full-width">执行点修改 (updatePoint)</button>
+                </form>
+            </section>
+
+            <!-- 5. 课程验收测试用例一键执行 -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>5. Lab03 固定验收测试快捷栏</h2>
+                    <span class="code-tag">T1 / T2 / T3</span>
+                </div>
+                <div class="preset-grid">
+                    <button type="button" id="btn-preset-t1" class="btn btn-outline">
+                        T1：加入 R01(0,0,4,3) 与 R02(2,1,2,2)
+                    </button>
+                    <button type="button" id="btn-preset-t2" class="btn btn-outline">
+                        T2：按编号查找 R01 完整信息
+                    </button>
+                    <button type="button" id="btn-preset-t3" class="btn btn-outline">
+                        T3：尝试删除不存在的 R99
+                    </button>
+                    <button type="button" id="btn-preset-points" class="btn btn-outline">
+                        补充：加入示例点 P01(-4,3)、P02(5,-3)
+                    </button>
+                </div>
+            </section>
+        </aside>
+
+        <!-- 中栏：二维笛卡尔坐标系与 Viewport 可视化画布 -->
+        <section class="panel panel-center">
+            <div class="canvas-toolbar">
+                <div class="toolbar-left">
+                    <span class="toolbar-title">二维笛卡尔坐标系视口 (原点 (0,0)，x 向右，y 向上)</span>
+                    <span id="cursor-coords" class="coord-pill">鼠标坐标: (0.00, 0.00)</span>
+                </div>
+                <div class="toolbar-actions">
+                    <label class="checkbox-label" title="当图形超出 [-10, 10] 时自动根据包围盒扩容视口">
+                        <input type="checkbox" id="toggle-autofit" checked>
+                        自动包围盒扩容
+                    </label>
+                    <button type="button" id="btn-zoom-in" class="btn btn-sm" title="缩小视口数值范围（放大图形）">放大 +</button>
+                    <button type="button" id="btn-zoom-out" class="btn btn-sm" title="扩大视口数值范围（缩小图形）">缩小 −</button>
+                    <button type="button" id="btn-zoom-reset" class="btn btn-sm" title="重置为初始 [-10, 10] 视口">重置 L=10</button>
+                </div>
+            </div>
+
+            <div class="canvas-stage-wrapper">
+                <canvas id="cartesian-canvas"></canvas>
+            </div>
+
+            <div class="canvas-legend">
+                <span class="legend-item"><i class="dot dot-origin"></i> 原点 (0,0)</span>
+                <span class="legend-item"><i class="dot dot-rect"></i> 矩形 Rectangle（左下角锚点 + 宽高区域）</span>
+                <span class="legend-item"><i class="dot dot-point"></i> 独立点 Point</span>
+                <span class="legend-item"><i class="dot dot-selected"></i> 当前选中 / 查询高亮图形</span>
+                <span class="legend-hint">提示：点击画布上的点或矩形可直接查看完整信息并填入修改表单</span>
+            </div>
+        </section>
+
+        <!-- 右栏：数据结构内部状态可视化与操作日志 -->
+        <aside class="panel panel-right">
+            <!-- 当前选中/查询图形完整信息卡片 -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>图形完整信息 (Inspector)</h2>
+                    <span class="code-tag">const 查询</span>
+                </div>
+                <div id="shape-inspector" class="inspector-box empty">
+                    尚未选中或查询图形。可在左侧输入编号点击“查找完整信息”，或在画布/列表中点击任意图形。
+                </div>
+            </section>
+
+            <!-- Canvas 内部组合容器 vector 列表视图 -->
+            <section class="card flex-grow-card">
+                <div class="card-header">
+                    <h2>Canvas 容器列表 (`std::vector`)</h2>
+                    <span id="list-summary-tag" class="code-tag">共 0 项</span>
+                </div>
+
+                <div class="vector-section">
+                    <h3 class="vector-title">
+                        <span>`rectangles_` (`vector&lt;pair&lt;string, Rectangle&gt;&gt;`)</span>
+                        <span id="rect-vector-count" class="badge">0</span>
+                    </h3>
+                    <div id="rectangle-list" class="shape-list">
+                        <p class="empty-hint">当前画布暂无矩形</p>
+                    </div>
+                </div>
+
+                <div class="vector-section">
+                    <h3 class="vector-title">
+                        <span>`points_` (`vector&lt;pair&lt;string, Point&gt;&gt;`)</span>
+                        <span id="point-vector-count" class="badge">0</span>
+                    </h3>
+                    <div id="point-list" class="shape-list">
+                        <p class="empty-hint">当前画布暂无独立点</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 交互操作与校验日志 -->
+            <section class="card log-card">
+                <div class="card-header">
+                    <h2>操作与校验日志</h2>
+                    <button type="button" id="btn-clear-log" class="btn btn-sm">清空日志</button>
+                </div>
+                <div id="operation-log" class="log-list"></div>
+            </section>
+        </aside>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
