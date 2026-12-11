@@ -48,3 +48,18 @@ if(BUILD_TESTING)
         doctest_discover_tests(${test_target} TEST_PREFIX "${lab_name}.")
     endforeach()
 endif()
+
+# 该功能为 lab_6 实现：提供可从 CMake Tools 构建和启动的本地网页服务。
+add_executable(lab_6_server lab_6/app/server.cpp)
+target_compile_features(lab_6_server PRIVATE cxx_std_17)
+target_include_directories(lab_6_server PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lab_6/src")
+set_target_properties(lab_6_server PROPERTIES
+    CXX_EXTENSIONS OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/apps"
+)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(lab_6_server PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(WIN32)
+    target_link_libraries(lab_6_server PRIVATE ws2_32)
+endif()
